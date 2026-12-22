@@ -94,7 +94,7 @@ if page == "Network Monitoring":
     col1, col2 = st.columns(2)
 
     with col1:
-        if st.button("Run TCP Experiment", use_container_width=True):
+        st.info("QUIC experiment is available in the local project environment. It is disabled on the hosted dashboard.")
 
             with st.spinner("Running TCP experiment..."):
 
