@@ -1,0 +1,2 @@
+protocol,tests,average_latency_ms,throughput_mbps
+QUIC,30,0.586236669914797,14.328684012927488

@@ -1,0 +1,2 @@
+protocol,tests,average_latency_ms,throughput_mbps,total_time_seconds
+TCP,30,0.06266999795722465,132.33209007524692,0.0019043000065721571
