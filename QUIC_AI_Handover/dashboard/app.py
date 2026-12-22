@@ -2,346 +2,408 @@
 import streamlit as st
 import pandas as pd
 import joblib
+import subprocess
+import sys
+import time
+
 from pathlib import Path
 
-# --------------------------------------------------
+# --------------------------------
 # PROJECT PATHS
-# --------------------------------------------------
+# --------------------------------
 
 PROJECT = Path(__file__).resolve().parents[1]
 
 DATA = PROJECT / "data"
 RESULTS = PROJECT / "results"
 MODELS = PROJECT / "machine_learning" / "saved_models"
+NETWORKING = PROJECT / "networking"
 
-TCP_FILE = DATA / "tcp_results.csv"
-QUIC_FILE = DATA / "quic_results.csv"
-DATASET_FILE = DATA / "network_dataset.csv"
-MODEL_RESULTS_FILE = RESULTS / "model_comparison.csv"
-
-DT_MODEL = MODELS / "decision_tree.pkl"
-RF_MODEL = MODELS / "random_forest.pkl"
-
-FEATURES = ["latency", "packet_loss", "jitter", "throughput"]
-
-
-# --------------------------------------------------
-# PAGE CONFIGURATION
-# --------------------------------------------------
+KEY_FILE = NETWORKING / "key.pem"
+CERT_FILE = NETWORKING / "cert.pem"
 
 st.set_page_config(
-    page_title="AI-Based QUIC Handover",
+    page_title="QUIC AI Handover",
     page_icon="🌐",
     layout="wide"
 )
 
-st.title("🌐 AI-Based QUIC Connection Migration")
-st.caption("Network Monitoring | TCP vs QUIC | Machine Learning | AI Handover Prediction")
+# --------------------------------
+# LOAD DATA
+# --------------------------------
 
-st.sidebar.title("Navigation")
+@st.cache_data
+def load_data():
+    return pd.read_csv(DATA / "network_dataset.csv")
+
+
+@st.cache_data
+def load_model_results():
+    return pd.read_csv(RESULTS / "model_comparison.csv")
+
+
+df = load_data()
+model_results = load_model_results()
+
+# --------------------------------
+# HEADER
+# --------------------------------
+
+st.title("🌐 QUIC AI Handover Dashboard")
+
+st.markdown(
+    "### Intelligent Network Monitoring and Handover Prediction"
+)
+
+st.markdown(
+    "Comparing TCP and QUIC performance and using "
+    "machine learning to classify network conditions."
+)
+
+st.divider()
+
+# --------------------------------
+# SIDEBAR
+# --------------------------------
 
 page = st.sidebar.radio(
-    "Select a section:",
+    "Navigation",
     [
         "Network Monitoring",
-        "TCP vs QUIC Comparison",
+        "TCP vs QUIC",
         "ML Model Comparison",
         "AI Handover Prediction"
     ]
 )
 
+st.sidebar.info(
+    "Project: QUIC Connection Migration "
+    "under Wi-Fi to Cellular Handover"
+)
 
-# --------------------------------------------------
-# HELPER FUNCTIONS
-# --------------------------------------------------
-
-def load_csv(file_path):
-    if file_path.exists():
-        try:
-            return pd.read_csv(file_path)
-        except Exception as error:
-            st.error(f"Could not read {file_path.name}: {error}")
-    return None
-
-
-def show_saved_results(file_path, title):
-    st.subheader(title)
-
-    df = load_csv(file_path)
-
-    if df is not None and not df.empty:
-        st.dataframe(df, use_container_width=True)
-        return df
-    else:
-        st.warning(f"No saved results found for {title}.")
-        return None
-
-
-def load_model(model_path):
-    if model_path.exists():
-        try:
-            return joblib.load(model_path)
-        except Exception as error:
-            st.error(f"Could not load model: {error}")
-    return None
-
-
-# --------------------------------------------------
-# 1. NETWORK MONITORING
-# --------------------------------------------------
+# --------------------------------
+# PAGE 1: NETWORK MONITORING
+# --------------------------------
 
 if page == "Network Monitoring":
 
     st.header("Network Monitoring")
 
     st.write(
-        "This section displays the previously recorded TCP and QUIC "
-        "experiment measurements."
+        "Run network experiments and view collected measurements."
     )
 
     col1, col2 = st.columns(2)
 
+    # TCP EXPERIMENT
+
     with col1:
-        st.subheader("TCP Experiment")
 
-        tcp_df = load_csv(TCP_FILE)
+        st.subheader("🔵 TCP Experiment")
 
-        if tcp_df is not None and not tcp_df.empty:
-            st.success("TCP experiment results loaded.")
-            st.dataframe(tcp_df, use_container_width=True)
-        else:
-            st.warning("TCP results are not available.")
+        st.write(
+            "Run a TCP echo test and measure "
+            "latency and throughput."
+        )
+
+        if st.button("Run TCP Experiment", use_container_width=True):
+
+            try:
+                with st.spinner("Running TCP experiment..."):
+
+                    result = subprocess.run(
+                        [
+                            sys.executable,
+                            str(NETWORKING / "tcp_test.py")
+                        ],
+                        cwd=PROJECT,
+                        capture_output=True,
+                        text=True,
+                        timeout=60
+                    )
+
+                if result.returncode == 0:
+                    st.success("TCP experiment completed!")
+                    st.code(result.stdout)
+                    st.cache_data.clear()
+                    st.rerun()
+                else:
+                    st.error("TCP experiment failed.")
+                    st.code(result.stderr)
+
+            except Exception as error:
+                st.error(f"TCP experiment error: {error}")
+
+    # QUIC EXPERIMENT
 
     with col2:
-        st.subheader("QUIC Experiment")
 
-        quic_df = load_csv(QUIC_FILE)
+        st.subheader("🟣 QUIC Experiment")
 
-        if quic_df is not None and not quic_df.empty:
-            st.success("QUIC experiment results loaded.")
-            st.dataframe(quic_df, use_container_width=True)
+        st.write(
+            "View the results of the QUIC echo test, "
+            "including measured latency and throughput."
+        )
+
+        quic_file = DATA / "quic_results.csv"
+
+        if quic_file.exists():
+
+            if st.button("Show QUIC Experiment", use_container_width=True):
+
+                try:
+                    quic_df = pd.read_csv(quic_file)
+
+                    st.success("QUIC experiment results loaded!")
+
+                    st.subheader("QUIC Experiment Output")
+
+                    st.dataframe(
+                        quic_df,
+                        use_container_width=True,
+                        hide_index=True
+                    )
+
+                    if "average_latency_ms" in quic_df.columns:
+                        st.metric(
+                            "Average QUIC Latency",
+                            f"{quic_df.iloc[0]['average_latency_ms']:.4f} ms"
+                        )
+
+                    if "throughput_mbps" in quic_df.columns:
+                        st.metric(
+                            "QUIC Throughput",
+                            f"{quic_df.iloc[0]['throughput_mbps']:.4f} Mbps"
+                        )
+
+                    st.info(
+                        "These measurements were collected by executing "
+                        "the QUIC client-server experiment. The dashboard "
+                        "displays the saved experiment results without "
+                        "requiring the private server key."
+                    )
+
+                except Exception as error:
+                    st.error(f"Could not load QUIC results: {error}")
+
         else:
-            st.warning("QUIC results are not available.")
+            st.warning("QUIC experiment results were not found.")
 
     st.divider()
 
-    st.subheader("About the QUIC Experiment")
+    st.subheader("Generated Dataset")
 
-    st.info(
-        "The QUIC results shown here were collected from the previously "
-        "executed QUIC client-server experiment and loaded from the saved CSV file. "
-        "The hosted dashboard displays recorded results and does not start "
-        "a new QUIC server or require the private server key."
+    st.metric("Total Observations", len(df))
+
+    st.dataframe(
+        df.head(15),
+        use_container_width=True
     )
 
+    st.subheader("Network Status Distribution")
 
-# --------------------------------------------------
-# 2. TCP VS QUIC COMPARISON
-# --------------------------------------------------
+    distribution = df["network_status"].value_counts()
 
-elif page == "TCP vs QUIC Comparison":
+    st.bar_chart(distribution)
+
+# --------------------------------
+# PAGE 2: TCP VS QUIC
+# --------------------------------
+
+elif page == "TCP vs QUIC":
 
     st.header("TCP vs QUIC Performance Comparison")
 
-    tcp_df = load_csv(TCP_FILE)
-    quic_df = load_csv(QUIC_FILE)
+    tcp_file = DATA / "tcp_results.csv"
+    quic_file = DATA / "quic_results.csv"
 
-    if (
-        tcp_df is not None and not tcp_df.empty
-        and quic_df is not None and not quic_df.empty
-    ):
+    if tcp_file.exists() and quic_file.exists():
 
-        st.subheader("TCP Results")
-        st.dataframe(tcp_df, use_container_width=True)
+        tcp = pd.read_csv(tcp_file)
+        quic = pd.read_csv(quic_file)
 
-        st.subheader("QUIC Results")
-        st.dataframe(quic_df, use_container_width=True)
+        comparison = pd.DataFrame([
+            {
+                "Protocol": "TCP",
+                "Latency (ms)": tcp.iloc[0]["average_latency_ms"],
+                "Throughput (Mbps)": tcp.iloc[0]["throughput_mbps"]
+            },
+            {
+                "Protocol": "QUIC",
+                "Latency (ms)": quic.iloc[0]["average_latency_ms"],
+                "Throughput (Mbps)": quic.iloc[0]["throughput_mbps"]
+            }
+        ])
 
-        st.subheader("Performance Charts")
-
-        combined = pd.concat(
-            [
-                tcp_df.assign(Protocol="TCP"),
-                quic_df.assign(Protocol="QUIC")
-            ],
-            ignore_index=True
+        st.dataframe(
+            comparison.round(4),
+            use_container_width=True,
+            hide_index=True
         )
 
-        numeric_columns = combined.select_dtypes(
-            include="number"
-        ).columns.tolist()
+        col1, col2 = st.columns(2)
 
-        if numeric_columns:
-            selected_metric = st.selectbox(
-                "Select a metric to compare:",
-                numeric_columns
+        with col1:
+            st.subheader("Average Latency")
+            st.bar_chart(
+                comparison.set_index("Protocol")[["Latency (ms)"]]
             )
 
-            if "Protocol" in combined.columns:
-                chart_data = combined[["Protocol", selected_metric]]
+        with col2:
+            st.subheader("Throughput")
+            st.bar_chart(
+                comparison.set_index("Protocol")[["Throughput (Mbps)"]]
+            )
 
-                st.bar_chart(
-                    chart_data.groupby("Protocol").mean()
-                )
-        else:
-            st.info("No numeric measurements are available for charting.")
-
-    else:
-        st.warning(
-            "Both TCP and QUIC result files are required "
-            "to display the comparison."
+        st.info(
+            "These are local baseline measurements. "
+            "They are not measurements from an actual "
+            "Wi-Fi-to-cellular handover."
         )
 
+    else:
+        st.warning("Run both network experiments to compare their results.")
 
-# --------------------------------------------------
-# 3. MACHINE LEARNING MODEL COMPARISON
-# --------------------------------------------------
+# --------------------------------
+# PAGE 3: ML MODEL COMPARISON
+# --------------------------------
 
 elif page == "ML Model Comparison":
 
-    st.header("Machine Learning Model Comparison")
+    st.header("Machine Learning Model Evaluation")
 
     st.write(
-        "The project uses Decision Tree and Random Forest classifiers "
-        "to classify network conditions."
+        "Comparing Decision Tree and Random Forest "
+        "using the generated synthetic dataset."
     )
 
-    metrics_df = load_csv(MODEL_RESULTS_FILE)
+    st.dataframe(
+        model_results.style.format({
+            "Accuracy": "{:.2%}",
+            "Precision": "{:.2%}",
+            "Recall": "{:.2%}",
+            "F1 Score": "{:.2%}"
+        }),
+        use_container_width=True,
+        hide_index=True
+    )
 
-    if metrics_df is not None and not metrics_df.empty:
+    st.subheader("Accuracy Comparison")
 
-        st.subheader("Model Evaluation Results")
-        st.dataframe(metrics_df, use_container_width=True)
+    st.bar_chart(
+        model_results.set_index("Model")[["Accuracy"]]
+    )
 
-        st.subheader("Model Performance")
+    st.subheader("Precision, Recall and F1-score")
 
-        numeric_columns = metrics_df.select_dtypes(
-            include="number"
-        ).columns.tolist()
+    st.bar_chart(
+        model_results.set_index("Model")[
+            ["Precision", "Recall", "F1 Score"]
+        ]
+    )
 
-        if numeric_columns:
-            st.bar_chart(
-                metrics_df.set_index(metrics_df.columns[0])[numeric_columns]
-            )
+    st.caption(
+        "Evaluation uses a held-out split of synthetic observations. "
+        "Perfect scores do not establish real-world prediction accuracy."
+    )
 
-    else:
-        st.warning("Model comparison results are not available.")
-
-    st.divider()
-
-    st.subheader("Training Dataset")
-
-    dataset_df = load_csv(DATASET_FILE)
-
-    if dataset_df is not None and not dataset_df.empty:
-
-        st.write("Preview of the network dataset:")
-        st.dataframe(dataset_df.head(20), use_container_width=True)
-
-        if "network_status" in dataset_df.columns:
-            st.write("Network Status Distribution")
-            st.bar_chart(
-                dataset_df["network_status"].value_counts()
-            )
-
-    else:
-        st.warning("The network dataset was not found.")
-
-
-# --------------------------------------------------
-# 4. AI HANDOVER PREDICTION
-# --------------------------------------------------
+# --------------------------------
+# PAGE 4: AI HANDOVER PREDICTION
+# --------------------------------
 
 elif page == "AI Handover Prediction":
 
-    st.header("AI-Based Network Handover Prediction")
+    st.header("AI-Assisted Handover Prediction")
 
     st.write(
-        "Enter network measurements to predict the current network condition "
-        "using the trained machine learning models."
+        "Enter network measurements to predict "
+        "the current network condition."
     )
 
-    decision_tree = load_model(DT_MODEL)
-    random_forest = load_model(RF_MODEL)
+    model_choice = st.selectbox(
+        "Select Machine Learning Model",
+        ["Decision Tree", "Random Forest"]
+    )
 
     latency = st.number_input(
         "Latency (ms)",
         min_value=0.0,
-        value=20.0,
-        step=1.0
+        max_value=1000.0,
+        value=20.0
     )
 
     packet_loss = st.number_input(
         "Packet Loss (%)",
         min_value=0.0,
-        value=0.1,
-        step=0.1
+        max_value=100.0,
+        value=0.1
     )
 
     jitter = st.number_input(
         "Jitter (ms)",
         min_value=0.0,
-        value=2.0,
-        step=0.5
+        max_value=500.0,
+        value=2.0
     )
 
     throughput = st.number_input(
         "Throughput (Mbps)",
         min_value=0.0,
-        value=50.0,
-        step=1.0
+        max_value=1000.0,
+        value=50.0
     )
 
-    if st.button("Predict Network Condition"):
+    if st.button("Predict Network Condition", type="primary"):
 
-        input_data = pd.DataFrame(
-            [[latency, packet_loss, jitter, throughput]],
-            columns=FEATURES
+        filename = (
+            "decision_tree.pkl"
+            if model_choice == "Decision Tree"
+            else "random_forest.pkl"
         )
 
-        if decision_tree is not None:
+        model = joblib.load(MODELS / filename)
 
-            prediction = decision_tree.predict(input_data)[0]
+        input_data = pd.DataFrame([{
+            "latency": latency,
+            "packet_loss": packet_loss,
+            "jitter": jitter,
+            "throughput": throughput
+        }])
 
-            st.subheader("Decision Tree Prediction")
-            st.success(f"Predicted Network Status: {prediction}")
+        prediction = model.predict(input_data)[0]
 
-        else:
-            st.warning("Decision Tree model is not available.")
+        st.subheader("Prediction Result")
 
-        if random_forest is not None:
+        if prediction == "Stable":
+            st.success("Network Status: STABLE")
+            st.write("No immediate handover recommendation.")
 
-            prediction = random_forest.predict(input_data)[0]
-
-            st.subheader("Random Forest Prediction")
-            st.success(f"Predicted Network Status: {prediction}")
-
-        else:
-            st.warning("Random Forest model is not available.")
-
-        st.divider()
-
-        st.subheader("AI Handover Recommendation")
-
-        if latency >= 130 or packet_loss >= 3 or jitter >= 20 or throughput <= 10:
-            st.error(
-                "Critical network conditions detected. "
-                "Handover to an alternative network is recommended if available."
-            )
-
-        elif latency >= 50 or packet_loss >= 0.5 or jitter >= 5 or throughput <= 30:
-            st.warning(
-                "Network degradation detected. "
-                "Monitor the connection and prepare an alternative network."
+        elif prediction == "Degrading":
+            st.warning("Network Status: DEGRADING")
+            st.write(
+                "Recommendation: Prepare for a possible "
+                "QUIC connection migration if an alternative "
+                "path is available."
             )
 
         else:
-            st.success(
-                "Network conditions are stable. "
-                "Continue using the current connection."
+            st.error("Network Status: CRITICAL")
+            st.write(
+                "Recommendation: Consider initiating "
+                "a handover to a better available network path."
             )
 
         st.caption(
-            "The recommendation is based on the entered measurements. "
-            "It does not automatically execute a real network migration."
+            "This is an AI-assisted recommendation prototype. "
+            "It does not automatically migrate a live connection."
         )
+
+# --------------------------------
+# FOOTER
+# --------------------------------
+
+st.divider()
+
+st.caption(
+    "QUIC AI Handover Project | Academic Prototype"
+)
