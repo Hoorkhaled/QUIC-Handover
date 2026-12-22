@@ -19,6 +19,9 @@ RESULTS = PROJECT / "results"
 MODELS = PROJECT / "machine_learning" / "saved_models"
 NETWORKING = PROJECT / "networking"
 
+KEY_FILE = NETWORKING / "key.pem"
+CERT_FILE = NETWORKING / "cert.pem"
+
 st.set_page_config(
     page_title="QUIC AI Handover",
     page_icon="🌐",
@@ -31,13 +34,13 @@ st.set_page_config(
 
 @st.cache_data
 def load_data():
-    path = DATA / "network_dataset.csv"
-    return pd.read_csv(path)
+    return pd.read_csv(DATA / "network_dataset.csv")
+
 
 @st.cache_data
 def load_model_results():
-    path = RESULTS / "model_comparison.csv"
-    return pd.read_csv(path)
+    return pd.read_csv(RESULTS / "model_comparison.csv")
+
 
 df = load_data()
 model_results = load_model_results()
@@ -87,68 +90,31 @@ if page == "Network Monitoring":
     st.header("Network Monitoring")
 
     st.write(
-        "Run local network experiments and view "
-        "the collected measurements."
+        "Run network experiments and view collected measurements."
     )
 
     col1, col2 = st.columns(2)
 
+    # TCP EXPERIMENT
+
     with col1:
-       
 
-            with st.spinner("Running TCP experiment..."):
+        st.subheader("🔵 TCP Experiment")
 
-                result = subprocess.run(
-                    [
-                        sys.executable,
-                        str(NETWORKING / "tcp_test.py")
-                    ],
-                    cwd=PROJECT,
-                    capture_output=True,
-                    text=True,
-                    timeout=60
-                )
+        st.write(
+            "Run a TCP echo test and measure "
+            "latency and throughput."
+        )
 
-            if result.returncode == 0:
-                st.success("TCP experiment completed!")
-                st.code(result.stdout)
-                st.cache_data.clear()
-                st.rerun()
-            else:
-                st.error("TCP experiment failed.")
-                st.code(result.stderr)
-
-    with col2:
-        if st.button("Run QUIC Experiment", use_container_width=True):
-
-            server = None
+        if st.button("Run TCP Experiment", use_container_width=True):
 
             try:
-                with st.spinner("Starting QUIC server and running client..."):
-
-                    server = subprocess.Popen(
-                        [
-                            sys.executable,
-                            str(NETWORKING / "quic_server.py")
-                        ],
-                        cwd=PROJECT,
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.PIPE,
-                        text=True
-                    )
-
-                    time.sleep(1.5)
-
-                    if server.poll() is not None:
-                        error = server.stderr.read()
-                        raise RuntimeError(
-                            "QUIC server failed to start:\n" + error
-                        )
+                with st.spinner("Running TCP experiment..."):
 
                     result = subprocess.run(
                         [
                             sys.executable,
-                            str(NETWORKING / "quic_client.py")
+                            str(NETWORKING / "tcp_test.py")
                         ],
                         cwd=PROJECT,
                         capture_output=True,
@@ -156,34 +122,108 @@ if page == "Network Monitoring":
                         timeout=60
                     )
 
-                    if result.returncode != 0:
-                        raise RuntimeError(result.stderr)
-
-                    st.success("QUIC experiment completed!")
+                if result.returncode == 0:
+                    st.success("TCP experiment completed!")
                     st.code(result.stdout)
-
                     st.cache_data.clear()
                     st.rerun()
+                else:
+                    st.error("TCP experiment failed.")
+                    st.code(result.stderr)
 
             except Exception as error:
-                st.error(str(error))
+                st.error(f"TCP experiment error: {error}")
 
-            finally:
-                if server is not None and server.poll() is None:
-                    server.terminate()
+    # QUIC EXPERIMENT
 
-                    try:
-                        server.wait(timeout=3)
-                    except subprocess.TimeoutExpired:
-                        server.kill()
+    with col2:
+
+        st.subheader("🟣 QUIC Experiment")
+
+        st.write(
+            "Run a QUIC echo test and measure "
+            "latency and throughput."
+        )
+
+        if KEY_FILE.exists() and CERT_FILE.exists():
+
+            if st.button("Run QUIC Experiment", use_container_width=True):
+
+                server = None
+
+                try:
+                    with st.spinner(
+                        "Starting QUIC server and running client..."
+                    ):
+
+                        server = subprocess.Popen(
+                            [
+                                sys.executable,
+                                str(NETWORKING / "quic_server.py")
+                            ],
+                            cwd=PROJECT,
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.PIPE,
+                            text=True
+                        )
+
+                        time.sleep(1.5)
+
+                        if server.poll() is not None:
+                            error = server.stderr.read()
+                            raise RuntimeError(error)
+
+                        result = subprocess.run(
+                            [
+                                sys.executable,
+                                str(NETWORKING / "quic_client.py")
+                            ],
+                            cwd=PROJECT,
+                            capture_output=True,
+                            text=True,
+                            timeout=60
+                        )
+
+                        if result.returncode != 0:
+                            raise RuntimeError(result.stderr)
+
+                        st.success("QUIC experiment completed!")
+                        st.code(result.stdout)
+
+                        st.cache_data.clear()
+                        st.rerun()
+
+                except Exception as error:
+                    st.error(f"QUIC experiment failed: {error}")
+
+                finally:
+                    if server is not None and server.poll() is None:
+                        server.terminate()
+
+                        try:
+                            server.wait(timeout=3)
+                        except subprocess.TimeoutExpired:
+                            server.kill()
+
+        else:
+
+            st.info(
+                "The QUIC experiment is available in the local "
+                "project environment. The live experiment is "
+                "disabled on this hosted dashboard because its "
+                "private server key is not included."
+            )
 
     st.divider()
 
     st.subheader("Generated Dataset")
 
-    st.write(f"Total observations: {len(df)}")
+    st.metric("Total Observations", len(df))
 
-    st.dataframe(df.head(15), use_container_width=True)
+    st.dataframe(
+        df.head(15),
+        use_container_width=True
+    )
 
     st.subheader("Network Status Distribution")
 
@@ -242,11 +282,12 @@ elif page == "TCP vs QUIC":
 
         st.info(
             "These are local baseline measurements. "
-            "They are not measurements from an actual Wi-Fi-to-cellular handover."
+            "They are not measurements from an actual "
+            "Wi-Fi-to-cellular handover."
         )
 
     else:
-        st.warning("Run both network experiments first.")
+        st.warning("Run both network experiments to compare their results.")
 
 # --------------------------------
 # PAGE 3: ML MODEL COMPARISON
@@ -381,6 +422,10 @@ elif page == "AI Handover Prediction":
             "This is an AI-assisted recommendation prototype. "
             "It does not automatically migrate a live connection."
         )
+
+# --------------------------------
+# FOOTER
+# --------------------------------
 
 st.divider()
 
