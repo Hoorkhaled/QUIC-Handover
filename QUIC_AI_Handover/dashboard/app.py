@@ -125,8 +125,7 @@ if page == "Network Monitoring":
                 if result.returncode == 0:
                     st.success("TCP experiment completed!")
                     st.code(result.stdout)
-                    st.cache_data.clear()
-                    st.rerun()
+                    
                 else:
                     st.error("TCP experiment failed.")
                     st.code(result.stderr)
